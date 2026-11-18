@@ -1,0 +1,161 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{parskip}
+\usepackage{enumitem}
+\setlist[itemize]{itemsep=3pt, topsep=3pt}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, backgrounds}
+\usepackage{caption}
+\captionsetup{font=small, labelfont=bf, labelsep=period}
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{16pt}{6pt}
+\titleformat{\subsection}[runin]{\normalfont\bfseries}{}{0pt}{}[.]
+\titlespacing*{\subsection}{0pt}{8pt}{0.6em}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\linespread{1.15}
+\newcommand{\lead}[1]{\textbf{#1.}\enspace}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Learning the Opponent:\\[4pt] \Large Expectimax Search with a Learned Opponent Model\\[2pt] for Pok\'emon Showdown\par}
+\vspace{14pt}
+{\large Group Members\par}
+\vspace{6pt}
+Hamza Hasan Khan (2025260)\qquad Ali Ibrahim (2025112)
+\end{center}
+\vspace{6pt}
+
+% ---------- Problem Statement ----------
+\section*{Problem Statement}
+
+Expectimax search lets an agent plan through uncertainty, but it needs a probability for every action the opponent might take. In textbook examples these probabilities are simply assumed: the ghost moves at random, or the opponent always plays the move that hurts us most. Real opponents are neither random nor perfect. They have habits, and habits can be learned.
+
+\begin{quote}
+\textbf{Research question.} \textit{Does an opponent model learned from real human games make an expectimax agent play better than assuming the opponent is uniformly random, or assuming it always plays the worst case move for us?}
+\end{quote}
+
+We study this question in Pokémon Showdown, using the Gen 9 Random Battle format. We build one battle agent and run it in three versions that differ only in the opponent model inside the search, then compare the versions by win rate.
+
+% ---------- Motivation ----------
+\section*{Motivation}
+
+\begin{itemize}
+  \item \lead{Harder than textbook games} Battles are turn based, so search applies, but they add chance, hidden information and simultaneous moves.
+  \item \lead{Real human data} Showdown publishes replays with full turn by turn logs of real human decisions.
+  \item \lead{Both halves of the course in one decision} The learned models supply what expectimax needs: opponent probabilities and a position score.
+  \item \lead{A clear measure of success} Agents play hundreds of games on a local server, and random teams remove team building.
+\end{itemize}
+
+% ---------- Background ----------
+\section*{Background}
+
+\subsection*{Pokémon battles}
+Each player has six Pokémon, one active at a time. Every turn both players choose at the same moment: one of four moves, or a switch to another team member. A player wins when all six opposing Pokémon have fainted. Damage is computed as
+\[
+\text{Damage} \;=\; \left( \frac{(2L/5 + 2)\cdot P \cdot A/D}{50} + 2 \right) \times r \times \text{STAB} \times \text{Type} \times \text{Crit},
+\]
+where $L$ is the attacker's level, $P$ the move's base power, $A$ and $D$ the attack and defence stats, and $r$ a random roll in $[0.85,\,1]$. STAB is 1.5 when the move matches its user's type, Type is the effectiveness multiplier (from 0 to 4), and Crit is 1.5 on a critical hit. In Random Battles both teams are drawn from known sets, so no team building is needed.
+
+\subsection*{Expectimax}
+Expectimax replaces the worst case assumption of minimax with an expected value [1]. For our action $a$, the opponent's action $b$ and chance outcomes $s'$,
+\[
+V_d(s) \;=\; \max_{a} \sum_{b} P(b \mid s) \sum_{s'} T(s' \mid s, a, b)\, V_{d-1}(s'),
+\qquad V_0(s) = \mathrm{Eval}(s).
+\]
+Because moves are simultaneous, the opponent cannot react to our choice, so $P(b \mid s)$ depends on the state alone. This one term is what our three agents change. At the depth limit, $\mathrm{Eval}(s)$ scores the position: first with a hand written function, later with a learned win probability model.
+
+% ---------- Related Work ----------
+\section*{Related Work}
+
+\subsection*{Opponent modelling in search}
+Carmel and Markovitch's M* algorithm [2] generalises minimax to search against an explicit opponent model, and probabilistic opponent model search [3] treats the opponent as a mixture of types with probabilities. Our learned agent follows the same idea, with the model learned from human play.
+
+\subsection*{Pokémon agents}
+PokéChamp [4] is the closest work to ours: minimax search in which a large language model proposes actions, models the opponent and evaluates positions, reaching an estimated top 10 to 30 percent of the human ladder. Metamon [5] instead trains transformer policies on large collections of Showdown replays with offline reinforcement learning, showing that replays are a usable source of training data. The PokéAgent Challenge [6] at NeurIPS 2025 has since made Showdown battling a public benchmark.
+
+\subsection*{Our angle}
+These systems bundle the opponent model inside a large learned model. We isolate that one component, use small classical models that are easy to inspect, and measure its effect on an otherwise fixed agent built with poke-env [7] on a private Showdown server [8].
+
+% ---------- Methodology ----------
+\section*{Proposed Methodology}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw=black!70, line width=0.5pt, rounded corners=2pt, fill=white,
+    minimum width=3.4cm, text width=3.3cm, minimum height=1.5cm, align=center, inner sep=2pt},
+  hot/.style={box, line width=1.2pt, draw=black},
+  arr/.style={-{Stealth[length=2mm,width=1.5mm]}, draw=black!75, line width=0.5pt},
+  lanelabel/.style={anchor=north west, font=\scriptsize\itshape, text=black!70}
+]
+  \node[box] (rep) at (0,0)      {\textbf{\footnotesize Public replays}\\[1pt]Gen 9 Random Battle,\\ rated games};
+  \node[box] (par) at (4.0,0)   {\textbf{\footnotesize Replay parser}\\[1pt]each player's view,\\ turn by turn};
+  \node[box] (dat) at (8.0,0)    {\textbf{\footnotesize Turn dataset}\\[1pt]state, action taken,\\ final winner};
+  \node[box] (mod) at (12.0,0)  {\textbf{\footnotesize Learned models}\\[1pt]opponent $P(b\mid s)$,\\ win probability};
+  \node[box] (srv) at (0,-3.4)     {\textbf{\footnotesize Showdown server}\\[1pt]private and local,\\ via poke-env};
+  \node[box] (sta) at (4.0,-3.4)  {\textbf{\footnotesize Battle state}\\[1pt]what our agent\\ sees this turn};
+  \node[hot] (pla) at (8.0,-3.4)   {\textbf{\footnotesize Expectimax search}\\[1pt]max over our moves,\\ $P(b\mid s)$ over theirs};
+  \node[box] (dmg) at (12.0,-3.4) {\textbf{\footnotesize Damage estimator}\\[1pt]types, stats, STAB,\\ crits, damage rolls};
+  \begin{scope}[on background layer]
+    \draw[rounded corners=4pt, draw=black!35, dashed] (-1.9,1.4) rectangle (13.9,-1.05);
+    \draw[rounded corners=4pt, draw=black!35, dashed] (-1.9,-2.0) rectangle (13.9,-5.05);
+  \end{scope}
+  \node[lanelabel] at (-1.75,1.33) {Offline: trained once on human replays};
+  \node[lanelabel] at (-1.75,-2.07) {Live: one decision every turn};
+  \draw[arr] (rep) -- (par);
+  \draw[arr] (par) -- (dat);
+  \draw[arr] (dat) -- (mod);
+  \draw[arr] (srv) -- (sta);
+  \draw[arr] (sta) -- (pla);
+  \draw[arr] (dmg) -- (pla);
+  \draw[arr] (mod.south) -- ++(0,-0.82) -| node[pos=0.25, above, font=\scriptsize] {$P(b\mid s)$ and $\mathrm{Eval}(s)$} (pla.north);
+  \draw[arr] (pla.south) -- ++(0,-0.45) -| node[pos=0.25, above, font=\scriptsize] {chosen action} (srv.south);
+\end{tikzpicture}
+\caption{System overview. Models are trained offline on human replays and called inside expectimax on every turn. Only the opponent model differs between the three agents.}
+\end{figure}
+
+\subsection*{1. Data}
+We will collect at least 10,000 rated Gen 9 Random Battle replays from Showdown's public archive. Each turn is rebuilt from each player's own point of view as (state, action chosen, final winner), and data is split by battle rather than by turn to avoid leakage.
+
+\subsection*{2. Learned models}
+The opponent predictor estimates $P(b \mid s)$, first over three coarse classes (attack, switch, status move), then over specific actions. The win probability model estimates $P(\text{win} \mid s)$. For both we compare logistic regression, decision trees, ensembles, SVMs and a small neural network, evaluated with grouped 5 fold cross validation, confusion matrices, precision, recall, F1 and ROC AUC. Because the planner treats outputs as probabilities, we also check calibration.
+
+\subsection*{3. Planner}
+A damage estimator implements the formula above. Unrevealed opponent moves are filled in from the published Random Battle sets [9]. Expectimax searches one full turn, extended to two if time allows, and plays through poke-env.
+
+\subsection*{4. Experiment}
+The three agents share everything except the opponent model:
+\begin{itemize}
+  \item \lead{Uniform} Every legal opponent action is equally likely.
+  \item \lead{Worst case} The opponent always picks the action that is worst for us (minimax).
+  \item \lead{Learned} Probabilities come from the trained opponent predictor.
+\end{itemize}
+
+Each agent must first beat poke-env's baseline agents (random, maximum base power, simple heuristics). Every pair then plays at least 500 battles, with win rates reported as 95\% confidence intervals (about $\pm 4.4$ points). If the learned agent does not win, explaining why is itself a result.
+
+The project covers adversarial search and evaluation functions (CLO2), supervised learning on real world data (CLO3), and model evaluation with cross validation and standard metrics (CLO4).
+
+% ---------- References ----------
+\section*{References}
+{\footnotesize\raggedright
+\begin{enumerate}[label={[\arabic*]}, leftmargin=2.2em, itemsep=1pt, topsep=0pt]
+\item S. Russell and P. Norvig. \textit{Artificial Intelligence: A Modern Approach}, 4th ed. Pearson, 2021.
+\item D. Carmel and S. Markovitch. Incorporating opponent models into adversary search. In \textit{Proceedings of the AAAI Conference on Artificial Intelligence}, pages 120-125, 1996.
+\item H. H. L. M. Donkers, J. W. H. M. Uiterwijk, and H. J. van den Herik. Probabilistic opponent-model search. \textit{Information Sciences}, 135(3-4):123-149, 2001.
+\item S. Karten, A. L. Nguyen, and C. Jin. PokéChamp: An expert-level minimax language agent. In \textit{Proceedings of the 42nd International Conference on Machine Learning}, PMLR 267:29205-29222, 2025.
+\item J. Grigsby, Y. Xie, J. Sasek, S. Zheng, and Y. Zhu. Human-level competitive Pokémon via scalable offline reinforcement learning with transformers. \textit{Reinforcement Learning Journal}, 6:2685-2719, 2025.
+\item S. Karten, J. Grigsby, et al. The PokéAgent Challenge: Competitive and long-context learning at scale. arXiv:2603.15563, 2026.
+\item H. Sahovic. poke-env: Python interface for Pokémon Showdown bots. \url{https://github.com/hsahovic/poke-env}.
+\item Smogon. Pokémon Showdown battle simulator. \url{https://github.com/smogon/pokemon-showdown}.
+\item pkmn. Random Battle sets for Pokémon Showdown. \url{https://github.com/pkmn/randbats}.
+\end{enumerate}}
+
+\end{document}

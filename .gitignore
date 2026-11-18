@@ -1,0 +1,28 @@
+# ---- Python ----
+venv/
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# ---- Big / generated data (share via Google Drive, not git) ----
+code/data/raw/
+code/data/processed/
+*.parquet
+*.joblib
+*.pkl
+code/experiments/results/*.csv
+
+# ---- Editors / OS ----
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ---- LaTeX build files ----
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.toc

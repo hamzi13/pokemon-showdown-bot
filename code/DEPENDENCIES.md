@@ -1,0 +1,95 @@
+# Dependencies and setup log
+
+**Rule:** every tool or package we install gets a row here with its **exact version**, so Ali can install the same thing and we never hit "works on my laptop" bugs. `requirements.txt` is the machine-readable copy of the Python table (`pip freeze > requirements.txt`).
+
+⏳ = not installed / not checked yet.
+
+---
+
+## 1. System tools (installed on Windows, outside the project)
+
+| Tool | Version | Why we need it | Where to get it | Check command |
+|---|---|---|---|---|
+| Python | **3.12.8** | Runs everything. poke-env needs **3.10 or newer** | python.org | `python --version` |
+| pip | **26.3** | Installs Python packages | comes with Python | `pip --version` |
+| Node.js | **v26.8.2** | Runs the local Pokémon Showdown server | nodejs.org | `node -v` |
+| npm | **11.19.1** | Installs the server's packages | comes with Node.js | `npm -v` |
+| Git | **2.54.0.windows.1** | Version control, GitHub | git-scm.com | `git --version` |
+
+## 2. Pokémon Showdown server (local, outside the repo)
+
+| Item | Value |
+|---|---|
+| Repo | `https://github.com/smogon/pokemon-showdown.git` |
+| Location | `D:\GIKI\Sem 3\AI211 ML\pokemon-showdown` (next to `Project`, NOT inside it: separate git repo + huge `node_modules`) |
+| Commit we use | **`f827a1d41`** (cloned 2026-11-17). Ali: after cloning run `git checkout f827a1d41` to get the identical version |
+| Start command | `node pokemon-showdown start 8000 --no-security` |
+| Local URL | `http://localhost:8000` (opens as `localhost.psim.us`: the official web client connected to our local server). Server prints `Worker 1 now listening on 127.0.0.1:8000` when ready |
+
+## 3. Python packages (inside `code/venv`)
+
+| Package | Version | Why |
+|---|---|---|
+| certifi | 2026.10.23 | sub-dependency (installed automatically) |
+| charset-normalizer | 3.5.2 | sub-dependency (installed automatically) |
+| cloudpickle | 3.1.2 | sub-dependency (installed automatically) |
+| Farama-Notifications | 0.0.6 | sub-dependency (installed automatically) |
+| gymnasium | 1.4.0 | RL environment interface (poke-env dependency; stretch RL goal) |
+| idna | 3.20 | sub-dependency (installed automatically) |
+| numpy | 2.5.5 | Arrays/maths (poke-env dependency; we use it too) |
+| orjson | 3.13.0 | Fast JSON parsing (poke-env dependency) |
+| pettingzoo | 1.27.0 | Multi-agent RL interface (poke-env dependency) |
+| **poke_env** | 0.17.0 | Bot framework: connects to Showdown, tracks battle state, baseline bots |
+| requests | 2.34.2 | HTTP requests (poke-env dependency; we will use it to download replays) |
+| tabulate | 0.10.0 | Pretty tables (poke-env dependency) |
+| typing_extensions | 4.16.0 | sub-dependency (installed automatically) |
+| urllib3 | 2.8.0 | sub-dependency (installed automatically) |
+| websockets | 16.1.1 | Live connection to the Showdown server (poke-env dependency) |
+
+*Installed 2026-11-18 with `pip install poke-env` (everything except poke-env came in automatically as its dependencies). More rows get added as we install them: pandas, scikit-learn, matplotlib, ...*
+
+*The venv's own pip is 24.3.1 (bundled with Python 3.12.8); pip suggests upgrading, not needed.*
+
+## 4. Setup steps on Windows (exact commands that worked)
+
+*(Filled in as we complete Phase 1.)*
+
+### 4.1 Showdown server (PowerShell)
+```
+cd "D:\GIKI\Sem 3\AI211 ML"
+git clone https://github.com/smogon/pokemon-showdown.git
+cd pokemon-showdown
+git checkout f827a1d41
+npm install
+copy config\config-example.js config\config.js
+```
+Then open `config\config.js`, find `exports.bindaddress = '0.0.0.0';` and change it to `exports.bindaddress = '127.0.0.1';` (server only accepts connections from this laptop). Start:
+```
+node pokemon-showdown start 8000 --no-security
+```
+- **The port `8000` in the command is required.** Without a port, Showdown runs its `cloud-env` helper, whose default `IP: '0.0.0.0'` overrides `config.js` (found in `server/sockets.ts` + `node_modules/cloud-env`, 2026-11-18). With the port, our `127.0.0.1` is used.
+- `npm install` shows yellow warnings: normal. Only red `ERR!` lines matter.
+- Windows Firewall popup for Node: click **Cancel** (local traffic still works). With `bindaddress = '127.0.0.1'` + the port in the start command, the server isn't reachable from other machines anyway.
+- The server runs only while that PowerShell window stays open. Stop it with Ctrl+C.
+- Check: open `http://localhost:8000` → Showdown loads, lobby shows "0 users / Only guests".
+
+### 4.2 Python venv + packages (PowerShell, inside `Project\code`)
+```
+cd "D:\GIKI\Sem 3\AI211 ML\Project\code"
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+- `requirements.txt` already lists every package with its exact version, so this one command installs the identical set.
+- If activation says "running scripts is disabled": `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, type `Y`.
+
+**Note on multiple Pythons (Windows):** `where.exe python` may list two entries. The real one is `C:\Users\<you>\AppData\Local\Programs\Python\Python312\python.exe`. The other one, `...\AppData\Local\Microsoft\WindowsApps\python.exe`, is only a Microsoft Store shortcut and can be ignored as long as the real Python is listed **first**.
+
+## 5. Change log
+
+| Date | Change |
+|---|---|
+| 2026-11-17 | File created |
+| 2026-11-17 | System tools checked on Hamza's laptop (all already installed; nothing new needed) |
+| 2026-11-17 | Showdown server cloned at commit `f827a1d41`, running on localhost:8000 |
+| 2026-11-18 | venv created in `code/venv`; poke-env 0.17.0 + dependencies installed; `requirements.txt` written (converted from UTF-16 to plain text) |
