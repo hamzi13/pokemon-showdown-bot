@@ -1,6 +1,6 @@
 # Dependencies and setup log
 
-**Rule:** every tool or package we install gets a row here with its **exact version**, so Ali can install the same thing and we never hit "works on my laptop" bugs. `requirements.txt` is the machine-readable copy of the Python table (`pip freeze > requirements.txt`).
+**Rule:** every tool or package we install gets a row here with its **exact version**, so Ali can install the same thing and we never hit "works on my laptop" bugs. `requirements.txt` is the machine-readable copy of the Python table (`pip freeze | Out-File -Encoding ascii requirements.txt`).
 
 ⏳ = not installed / not checked yet.
 

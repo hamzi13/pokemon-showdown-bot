@@ -33,7 +33,19 @@ The prompt must start with `(venv)`. If it doesn't, packages go to the wrong Pyt
    (**not** `pip freeze > requirements.txt`: in Windows PowerShell `>` saves the file as UTF-16, which git treats as binary)
 4. Add a row (package, exact version, why) to `DEPENDENCIES.md` section 3
 
-## When pulling Ali's changes (after the GitHub repo exists)
+## Saving work to GitHub (repo: `github.com/hamzi13/pokemon-showdown-bot`, private)
+
+From the `Project` folder:
+```
+git add .
+git status
+git commit -m "short description of what changed"
+git push
+```
+- Check `git status` before committing: no `venv/`, no data files.
+- `LF will be replaced by CRLF` warnings are harmless (Windows line endings).
+
+## When pulling Ali's changes
 
 1. `git pull`
 2. If `requirements.txt` changed: activate venv, then `pip install -r requirements.txt`
@@ -42,7 +54,7 @@ The prompt must start with `(venv)`. If it doesn't, packages go to the wrong Pyt
 
 1. Ctrl+C in the server window
 2. Update the local project notes (progress log, roadmap ticks)
-3. (Once the repo exists) `git add .` → `git commit -m "what changed"` → `git push`
+3. Commit + push (see "Saving work to GitHub" above)
 
 ---
 
