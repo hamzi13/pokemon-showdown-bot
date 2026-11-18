@@ -54,6 +54,13 @@
 
 *(Filled in as we complete Phase 1.)*
 
+### 4.0 Get the repo (once)
+Accept the GitHub invite (email), then in PowerShell, from the folder you want the project in:
+```
+git clone https://github.com/hamzi13/pokemon-showdown-bot.git Project
+```
+Clone the Showdown server (4.1) **next to** this `Project` folder, not inside it.
+
 ### 4.1 Showdown server (PowerShell)
 ```
 cd "D:\GIKI\Sem 3\AI211 ML"
