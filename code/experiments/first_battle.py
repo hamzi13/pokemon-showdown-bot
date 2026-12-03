@@ -1,4 +1,4 @@
-"""Phase 1.4 install test: two random bots battle on our local Showdown server.
+r"""Phase 1.4 install test: two random bots battle on our local Showdown server.
 
 Run (server must be running, venv active):
     python experiments\first_battle.py        -> 1 battle
