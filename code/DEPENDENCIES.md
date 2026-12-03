@@ -52,16 +52,29 @@
 
 ## 4. Setup steps on Windows (exact commands that worked)
 
-*(Filled in as we complete Phase 1.)*
+**New laptop, in this order:** 4.0 tools → 4.1 repo → 4.2 server → 4.3 Python → 4.4 check everything works → 4.5 replay data. About 30 to 45 minutes.
 
-### 4.0 Get the repo (once)
-Accept the GitHub invite (email), then in PowerShell, from the folder you want the project in:
+The commands below use Hamza's folder `D:\GIKI\Sem 3\AI211 ML`. Use your own parent folder instead; the only rule is that `Project` and `pokemon-showdown` sit **side by side** in it:
+```
+<your folder>\
+  Project\            <- this repo
+  pokemon-showdown\   <- the Showdown server (separate repo, NOT inside Project)
+```
+
+### 4.0 Install the tools (once)
+- **Python 3.12** from python.org. In the installer, tick **"Add python.exe to PATH"** on the first screen.
+- **Node.js** (LTS) from nodejs.org, default options.
+- **Git** from git-scm.com, default options.
+- Close and reopen PowerShell, then check each with the commands in section 1 (any version at least as new as ours is fine).
+
+### 4.1 Get the repo (once)
+The repo is **private**: first accept the GitHub invite (email or github.com notifications). Then in PowerShell, inside your parent folder:
 ```
 git clone https://github.com/hamzi13/pokemon-showdown-bot.git Project
 ```
-Clone the Showdown server (4.1) **next to** this `Project` folder, not inside it.
+The first time, Git opens a browser window to sign in to GitHub: sign in with the account that was invited. (A "Repository not found" error means the invite wasn't accepted yet or you signed in with another account.)
 
-### 4.1 Showdown server (PowerShell)
+### 4.2 Showdown server (PowerShell)
 ```
 cd "D:\GIKI\Sem 3\AI211 ML"
 git clone https://github.com/smogon/pokemon-showdown.git
@@ -80,7 +93,7 @@ node pokemon-showdown start 8000 --no-security
 - The server runs only while that PowerShell window stays open. Stop it with Ctrl+C.
 - Check: open `http://localhost:8000` → Showdown loads, lobby shows "0 users / Only guests".
 
-### 4.2 Python venv + packages (PowerShell, inside `Project\code`)
+### 4.3 Python venv + packages (PowerShell, inside `Project\code`)
 ```
 cd "D:\GIKI\Sem 3\AI211 ML\Project\code"
 python -m venv venv
@@ -92,6 +105,14 @@ pip install -r requirements.txt
 
 **Note on multiple Pythons (Windows):** `where.exe python` may list two entries. The real one is `C:\Users\<you>\AppData\Local\Programs\Python\Python312\python.exe`. The other one, `...\AppData\Local\Microsoft\WindowsApps\python.exe`, is only a Microsoft Store shortcut and can be ignored as long as the real Python is listed **first**.
 
+### 4.4 Check that everything works
+1. Terminal 1: start the server (`node pokemon-showdown start 8000 --no-security` inside `pokemon-showdown`). Wait for `listening on 127.0.0.1:8000`.
+2. Terminal 2: in `Project\code` with the venv active: `python experiments\first_battle.py 100`
+3. Expected: `Battles finished: 100` and a speed of a few hundred battles per minute. If yes, the setup is identical to Hamza's.
+
+### 4.5 Replay data (not in git)
+Downloaded replays live in `code\data\raw\`, which is gitignored (too big for GitHub). Either copy the folder from the team's Google Drive, or download your own: `python data\download_replays.py 100` (from `code\`, venv active; see `RUNBOOK.md`).
+
 ## 5. Change log
 
 | Date | Change |
@@ -100,3 +121,4 @@ pip install -r requirements.txt
 | 2026-11-17 | System tools checked on Hamza's laptop (all already installed; nothing new needed) |
 | 2026-11-17 | Showdown server cloned at commit `f827a1d41`, running on localhost:8000 |
 | 2026-11-18 | venv created in `code/venv`; poke-env 0.17.0 + dependencies installed; `requirements.txt` written (converted from UTF-16 to plain text) |
+| 2026-11-18 | Setup section rewritten as one ordered path for a new laptop: tool installs, private-repo sign-in, folder layout, final check (4.4), replay data (4.5) |

@@ -63,7 +63,7 @@ git push
 | Problem | Fix |
 |---|---|
 | `Activate.ps1` → "running scripts is disabled on this system" | Run once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, type `Y` |
-| Bot can't connect / connection refused | Server window closed or not started: redo Terminal 1 |
+| Bot can't connect / connection refused / `ConnectionRefusedError: [WinError 1225]` | Server window closed or not started: redo Terminal 1 |
 | `ModuleNotFoundError` for an installed package | Terminal isn't in the venv: check for `(venv)` |
 | Windows Firewall popup for Node | Click **Cancel** (local use still works) |
 | Server says `listening on 0.0.0.0:8000` | Start command is missing the port: use `node pokemon-showdown start 8000 --no-security` (without it, Showdown's cloud-env default overrides `config.js`) |
@@ -77,6 +77,12 @@ git push
 |---|---|
 | `python experiments\first_battle.py` | Install test: two RandomPlayers play 1 battle; prints wins + battles per minute |
 | `python experiments\first_battle.py 100` | Same, 100 battles (speed test) |
+| `python bots\state_dump.py` | Plays 1 random battle and prints everything the bot can see each turn (needs the server). Also saved to `experiments\logs\state_dump.txt`. Add a number for more battles |
+| `node data\resim\resim.js 20` | Re-simulates 20 replays in Showdown's engine (no server needed). Writes `data\processed\sim\<id>.json.gz` + `data\processed\sim_index.csv`; prints match rate. No number = all replays. Resumable (skips ones already in the index) |
+| `node data\resim\resim.js --retry-failed` | Reruns only failed replays after a fix (backs up the index first) |
+| `python data\download_replays.py 100` | Test: downloads 100 new public gen9randombattle replays into `data\raw\` (+ `_index.csv`). No server needed |
+| `python data\download_replays.py 30000` | The big run (~39 per minute, so many hours; use a separate terminal). The number = how many **new** replays this run. Ctrl+C or sleep is safe: run the same command again and it prints `RESUMING ... N already saved` and continues further back in time. Never re-downloads a file |
+| `python data\loader.py` | Rebuilds poke-env `Battle` states from re-simulated games (`data\processed\sim\`) and runs sanity checks on `gen9randombattle-2715818458` + 200 random ok battles (no server needed; optional arg = sample size) |
 
 ---
 
@@ -95,5 +101,5 @@ curl.exe -o data\raw\gen9randombattle-2714165723.json https://replay.pokemonshow
 curl.exe -o data\raw\_search_sample.json "https://replay.pokemonshowdown.com/search.json?format=gen9randombattle"
 ```
 - Use `curl.exe`, not `curl` (in PowerShell `curl` is an alias for a different command).
-- Paging past the newest 51 results: ⚠️ not confirmed yet (roadmap 3.1).
+- Paging: add `&before=<uploadtime>` (the `uploadtime` of the last entry on the current page) to get the next 51 older replays. Confirmed 2026-11-18, works at least a year back.
 

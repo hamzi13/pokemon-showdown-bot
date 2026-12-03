@@ -26,3 +26,6 @@ desktop.ini
 *.out
 *.synctex.gz
 *.toc
+
+# ---- Local run logs ----
+code/experiments/logs/
