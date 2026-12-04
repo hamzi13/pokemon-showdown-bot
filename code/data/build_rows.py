@@ -9,18 +9,23 @@ import argparse
 import csv
 import gzip
 import logging
+import sys
 import time
+from pathlib import Path
 
 import orjson
 from poke_env.battle import Move, MoveCategory
 
-try:
-    from data.loader import DATA_DIR, SIM_DIR, iter_decisions, load_ok_ids
-except ImportError:
-    from loader import DATA_DIR, SIM_DIR, iter_decisions, load_ok_ids
+# Add the code/ directory to sys.path so sibling packages import cleanly.
+CODE_DIR = Path(__file__).resolve().parent.parent
+if str(CODE_DIR) not in sys.path:
+    sys.path.insert(0, str(CODE_DIR))
+
+from data.loader import DATA_DIR, SIM_DIR, iter_decisions, load_ok_ids
+from features.features import FEATURE_NAMES, features
 
 DEFAULT_OUT = DATA_DIR / "processed" / "rows.csv.gz"
-COLUMNS = [
+META_COLUMNS = [
     "battle_id",
     "turn",
     "observer",
@@ -30,9 +35,15 @@ COLUMNS = [
     "opp_class",
     "opp_tera",
     "observer_won",
-    "my_hp",
-    "opp_hp",
 ]
+
+# "turn" is already in META_COLUMNS, so append the remaining features after it.
+ROW_FEATURE_NAMES = []
+for feature_name in FEATURE_NAMES:
+    if feature_name != "turn":
+        ROW_FEATURE_NAMES.append(feature_name)
+
+COLUMNS = META_COLUMNS + ROW_FEATURE_NAMES
 
 # Silence poke-env warnings when replaying thousands of old battle logs.
 QUIET_LOGGER = logging.getLogger("build_rows.poke_env")
@@ -96,30 +107,51 @@ def classify_choice(choice, unknown_moves):
             return "status", opponent_tera
         return "attack", opponent_tera
 
-    # Keep other choice kinds (such as "team") as-is.
+    # Keep any remaining non-move, non-switch choice kind as-is.
     return kind, opponent_tera
 
 
 def make_empty_stats():
-    """Create a plain dictionary to track summary counters across battles."""
+    """Create a plain dictionary to track summary counters and feature stats."""
+    feature_stats = {}
+    for name in FEATURE_NAMES:
+        feature_stats[name] = {"min": None, "max": None, "sum": 0.0}
+
     return {
         "battles": 0,
         "total_rows": 0,
+        "team_preview_rows": 0,
+        "team_preview_labels": 0,
         "empty_forced": 0,
         "empty_missing": 0,
         "class_counts": {},
         "tera_count": 0,
         "unknown_moves": {},
         "multi_unforced_turns": 0,
+        "feature_stats": feature_stats,
     }
 
 
+def update_feature_stats(feature_stats, battle_features):
+    """Update running min, max, and sum for every feature in one row."""
+    for name in FEATURE_NAMES:
+        value = battle_features[name]
+        entry = feature_stats[name]
+        if entry["min"] is None or value < entry["min"]:
+            entry["min"] = value
+        if entry["max"] is None or value > entry["max"]:
+            entry["max"] = value
+        entry["sum"] += value
+
+
 def count_multi_unforced_turns(players_data):
-    """Count turns where either player made more than one unforced decision."""
+    """Count turns where either player made more than one non-team unforced decision."""
     extra_turns = 0
     for side in ("p1", "p2"):
         unforced_per_turn = {}
         for decision in players_data[side]["decisions"]:
+            if decision["choice"].startswith("team"):
+                continue
             if not decision["forced"]:
                 add_count(unforced_per_turn, decision["turn"])
         for count in unforced_per_turn.values():
@@ -129,17 +161,23 @@ def count_multi_unforced_turns(players_data):
 
 
 def build_actor_lookup(actor_decisions):
-    """Map each turn to the actor's first unforced choice and record forced turns."""
+    """Map each turn to the actor's first non-team unforced choice and record forced turns."""
     actor_choice = {}
     actor_forced_turns = set()
+    skipped_team_labels = 0
+
     for decision in actor_decisions:
+        if decision["choice"].startswith("team"):
+            skipped_team_labels += 1
+            continue
         turn = decision["turn"]
         if decision["forced"]:
             actor_forced_turns.add(turn)
         else:
             if turn not in actor_choice:
                 actor_choice[turn] = decision["choice"]
-    return actor_choice, actor_forced_turns
+
+    return actor_choice, actor_forced_turns, skipped_team_labels
 
 
 def process_battle(battle_id, stats):
@@ -170,12 +208,16 @@ def process_battle(battle_id, stats):
         else:
             observer_won = ""
 
-        actor_choice, actor_forced_turns = build_actor_lookup(
+        actor_choice, actor_forced_turns, skipped_team_labels = build_actor_lookup(
             data["players"][actor]["decisions"]
         )
+        stats["team_preview_labels"] += skipped_team_labels
 
-        # Replay the observer's stream and emit one row per unforced decision.
+        # Replay the observer's stream and emit one row per non-team unforced decision.
         for battle, decision in iter_decisions(sim_path, observer, logger=QUIET_LOGGER):
+            if decision["choice"].startswith("team"):
+                stats["team_preview_rows"] += 1
+                continue
             if decision["forced"]:
                 continue
 
@@ -191,35 +233,28 @@ def process_battle(battle_id, stats):
                 opponent_choice, stats["unknown_moves"]
             )
 
-            if battle.active_pokemon:
-                my_hp = battle.active_pokemon.current_hp_fraction
-            else:
-                my_hp = 0
-
-            if battle.opponent_active_pokemon:
-                opponent_hp = battle.opponent_active_pokemon.current_hp_fraction
-            else:
-                opponent_hp = 0
+            # Extract all state features using the shared live/offline feature function.
+            battle_features = features(battle)
+            update_feature_stats(stats["feature_stats"], battle_features)
 
             stats["total_rows"] += 1
             add_count(stats["class_counts"], blank_if_none(opponent_class))
             stats["tera_count"] += opponent_tera
 
-            rows.append(
-                [
-                    battle_id,
-                    turn,
-                    observer,
-                    blank_if_none(observer_rating),
-                    blank_if_none(actor_rating),
-                    blank_if_none(opponent_choice),
-                    blank_if_none(opponent_class),
-                    opponent_tera,
-                    observer_won,
-                    my_hp,
-                    opponent_hp,
-                ]
-            )
+            row = [
+                battle_id,
+                turn,
+                observer,
+                blank_if_none(observer_rating),
+                blank_if_none(actor_rating),
+                blank_if_none(opponent_choice),
+                blank_if_none(opponent_class),
+                opponent_tera,
+                observer_won,
+            ]
+            for name in ROW_FEATURE_NAMES:
+                row.append(battle_features[name])
+            rows.append(row)
 
     return rows
 
@@ -229,8 +264,8 @@ def format_table(rows):
     string_rows = []
     for row in rows:
         formatted_row = []
-        for index, value in enumerate(row):
-            if index in (9, 10) and isinstance(value, float):
+        for value in row:
+            if isinstance(value, float):
                 formatted_row.append(f"{value:.3f}")
             else:
                 formatted_row.append(str(value))
@@ -245,9 +280,11 @@ def format_table(rows):
             if len(cell) > widths[index]:
                 widths[index] = len(cell)
 
-    right_align = {1, 3, 4, 7, 8, 9, 10}
-    lines = []
+    right_align = {1, 3, 4, 7, 8}
+    for index in range(len(META_COLUMNS), len(COLUMNS)):
+        right_align.add(index)
 
+    lines = []
     all_rows = [COLUMNS] + string_rows
     for row_index, cells in enumerate(all_rows):
         parts = []
@@ -274,7 +311,7 @@ def get_item_count(item):
 
 
 def print_summary(stats, elapsed):
-    """Print dataset counts, class breakdown, tera rate, and runtime."""
+    """Print dataset counts, class breakdown, feature stats, and runtime."""
     total_rows = stats["total_rows"]
     empty_total = stats["empty_forced"] + stats["empty_missing"]
 
@@ -290,6 +327,10 @@ def print_summary(stats, elapsed):
     print("\n=== Summary ===")
     print(f"battles: {stats['battles']:,}")
     print(f"total_rows: {total_rows:,}")
+    print(
+        f"team_preview_skipped: {stats['team_preview_rows']:,} rows, "
+        f"{stats['team_preview_labels']:,} labels"
+    )
     print(
         f"empty_labels: {empty_total:,} "
         f"(forced={stats['empty_forced']:,}, missing={stats['empty_missing']:,})"
@@ -325,6 +366,20 @@ def print_summary(stats, elapsed):
         print("unknown_move_ids: 0")
 
     print(f"turns_with_multi_unforced_decisions: {stats['multi_unforced_turns']:,}")
+
+    # Print min, mean, and max for every extracted feature.
+    print("feature_stats:")
+    for name in FEATURE_NAMES:
+        entry = stats["feature_stats"][name]
+        if total_rows and entry["min"] is not None:
+            mean_value = entry["sum"] / total_rows
+            print(
+                f"  {name:<20} min={entry['min']:<10.3f} "
+                f"mean={mean_value:<10.3f} max={entry['max']:.3f}"
+            )
+        else:
+            print(f"  {name:<20} min=0.000      mean=0.000      max=0.000")
+
     print(f"run_time: {elapsed:.2f}s")
 
 
