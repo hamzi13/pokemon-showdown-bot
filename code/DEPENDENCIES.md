@@ -33,20 +33,31 @@
 | certifi | 2026.10.23 | sub-dependency (installed automatically) |
 | charset-normalizer | 3.5.2 | sub-dependency (installed automatically) |
 | cloudpickle | 3.1.2 | sub-dependency (installed automatically) |
+| contourpy | 1.4.0 | sub-dependency (matplotlib dependency) |
+| cycler | 0.12.1 | sub-dependency (matplotlib dependency) |
 | Farama-Notifications | 0.0.6 | sub-dependency (installed automatically) |
+| fonttools | 4.69.1 | sub-dependency (matplotlib dependency) |
 | gymnasium | 1.4.0 | RL environment interface (poke-env dependency; stretch RL goal) |
 | idna | 3.20 | sub-dependency (installed automatically) |
+| kiwisolver | 1.5.1 | sub-dependency (matplotlib dependency) |
+| **matplotlib** | 3.11.2 | Plotting EDA charts and model evaluation figures |
 | numpy | 2.5.5 | Arrays/maths (poke-env dependency; we use it too) |
 | orjson | 3.13.0 | Fast JSON parsing (poke-env dependency) |
+| packaging | 26.4 | sub-dependency (matplotlib dependency) |
+| **pandas** | 3.1.2 | Tabular data loading and EDA on `rows.csv.gz` |
 | pettingzoo | 1.27.0 | Multi-agent RL interface (poke-env dependency) |
+| pillow | 13.0.0 | sub-dependency (matplotlib dependency) |
 | **poke_env** | 0.17.0 | Bot framework: connects to Showdown, tracks battle state, baseline bots |
+| pyparsing | 3.3.3 | sub-dependency (matplotlib dependency) |
+| python-dateutil | 4.0.0 | sub-dependency (pandas/matplotlib dependency) |
 | requests | 2.34.2 | HTTP requests (poke-env dependency; we will use it to download replays) |
 | tabulate | 0.10.0 | Pretty tables (poke-env dependency) |
 | typing_extensions | 4.16.0 | sub-dependency (installed automatically) |
+| tzdata | 2026.6 | sub-dependency (pandas dependency) |
 | urllib3 | 2.8.0 | sub-dependency (installed automatically) |
 | websockets | 16.1.1 | Live connection to the Showdown server (poke-env dependency) |
 
-*Installed 2026-11-18 with `pip install poke-env` (everything except poke-env came in automatically as its dependencies). More rows get added as we install them: pandas, scikit-learn, matplotlib, ...*
+*Installed 2026-11-18 with `pip install poke-env` (everything except poke-env came in automatically as its dependencies). Added `pandas` (3.1.2) and `matplotlib` (3.11.2) + their sub-dependencies on 2026-12-04.*
 
 *The venv's own pip is 24.3.1 (bundled with Python 3.12.8); pip suggests upgrading, not needed.*
 
@@ -122,3 +133,4 @@ Downloaded replays live in `code\data\raw\`, which is gitignored (too big for Gi
 | 2026-11-17 | Showdown server cloned at commit `f827a1d41`, running on localhost:8000 |
 | 2026-11-18 | venv created in `code/venv`; poke-env 0.17.0 + dependencies installed; `requirements.txt` written (converted from UTF-16 to plain text) |
 | 2026-11-18 | Setup section rewritten as one ordered path for a new laptop: tool installs, private-repo sign-in, folder layout, final check (4.4), replay data (4.5) |
+| 2026-12-04 | Installed `pandas` 3.1.2 and `matplotlib` 3.11.2 in `code/venv`; updated `requirements.txt` |

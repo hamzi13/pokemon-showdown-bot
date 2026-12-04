@@ -120,8 +120,7 @@ def make_empty_stats():
     return {
         "battles": 0,
         "total_rows": 0,
-        "team_preview_rows": 0,
-        "team_preview_labels": 0,
+        "dropped_team_preview_ids": [],
         "empty_forced": 0,
         "empty_missing": 0,
         "class_counts": {},
@@ -144,14 +143,21 @@ def update_feature_stats(feature_stats, battle_features):
         entry["sum"] += value
 
 
+def has_team_preview_decision(players_data):
+    """Return True if either player has any team-preview decision in this battle."""
+    for side in ("p1", "p2"):
+        for decision in players_data[side]["decisions"]:
+            if decision["choice"].startswith("team"):
+                return True
+    return False
+
+
 def count_multi_unforced_turns(players_data):
-    """Count turns where either player made more than one non-team unforced decision."""
+    """Count turns where either player made more than one unforced decision."""
     extra_turns = 0
     for side in ("p1", "p2"):
         unforced_per_turn = {}
         for decision in players_data[side]["decisions"]:
-            if decision["choice"].startswith("team"):
-                continue
             if not decision["forced"]:
                 add_count(unforced_per_turn, decision["turn"])
         for count in unforced_per_turn.values():
@@ -161,15 +167,11 @@ def count_multi_unforced_turns(players_data):
 
 
 def build_actor_lookup(actor_decisions):
-    """Map each turn to the actor's first non-team unforced choice and record forced turns."""
+    """Map each turn to the actor's first unforced choice and record forced turns."""
     actor_choice = {}
     actor_forced_turns = set()
-    skipped_team_labels = 0
 
     for decision in actor_decisions:
-        if decision["choice"].startswith("team"):
-            skipped_team_labels += 1
-            continue
         turn = decision["turn"]
         if decision["forced"]:
             actor_forced_turns.add(turn)
@@ -177,14 +179,19 @@ def build_actor_lookup(actor_decisions):
             if turn not in actor_choice:
                 actor_choice[turn] = decision["choice"]
 
-    return actor_choice, actor_forced_turns, skipped_team_labels
+    return actor_choice, actor_forced_turns
 
 
 def process_battle(battle_id, stats):
-    """Extract observer rows (p1 then p2) for one battle and update stats."""
+    """Extract observer rows (p1 then p2) for one battle, or None if dropped."""
     sim_path = SIM_DIR / f"{battle_id}.json.gz"
     with gzip.open(sim_path, "rb") as file:
         data = orjson.loads(file.read())
+
+    # Skip the entire battle if either player has a team-preview choice (D-036).
+    if has_team_preview_decision(data["players"]):
+        stats["dropped_team_preview_ids"].append(battle_id)
+        return None
 
     stats["battles"] += 1
     stats["multi_unforced_turns"] += count_multi_unforced_turns(data["players"])
@@ -208,16 +215,12 @@ def process_battle(battle_id, stats):
         else:
             observer_won = ""
 
-        actor_choice, actor_forced_turns, skipped_team_labels = build_actor_lookup(
+        actor_choice, actor_forced_turns = build_actor_lookup(
             data["players"][actor]["decisions"]
         )
-        stats["team_preview_labels"] += skipped_team_labels
 
-        # Replay the observer's stream and emit one row per non-team unforced decision.
+        # Replay the observer's stream and emit one row per unforced decision.
         for battle, decision in iter_decisions(sim_path, observer, logger=QUIET_LOGGER):
-            if decision["choice"].startswith("team"):
-                stats["team_preview_rows"] += 1
-                continue
             if decision["forced"]:
                 continue
 
@@ -324,13 +327,15 @@ def print_summary(stats, elapsed):
     else:
         tera_rate = 0.0
 
+    dropped_ids = stats["dropped_team_preview_ids"]
     print("\n=== Summary ===")
     print(f"battles: {stats['battles']:,}")
     print(f"total_rows: {total_rows:,}")
-    print(
-        f"team_preview_skipped: {stats['team_preview_rows']:,} rows, "
-        f"{stats['team_preview_labels']:,} labels"
-    )
+    print(f"dropped team-preview battles: {len(dropped_ids):,}")
+    if dropped_ids:
+        print(f"dropped team-preview examples: {', '.join(dropped_ids[:3])}")
+    else:
+        print("dropped team-preview examples: none")
     print(
         f"empty_labels: {empty_total:,} "
         f"(forced={stats['empty_forced']:,}, missing={stats['empty_missing']:,})"
@@ -413,6 +418,9 @@ def main():
             raise SystemExit(f"Battle file not found: {sim_path}")
         stats = make_empty_stats()
         rows = process_battle(battle_id, stats)
+        if rows is None:
+            print("skipped: team-preview battle (D-036)")
+            return
         print(format_table(rows))
         print_summary(stats, time.perf_counter() - start_time)
         return
@@ -434,7 +442,8 @@ def main():
 
         for index, battle_id in enumerate(battle_ids, start=1):
             rows = process_battle(battle_id, total_stats)
-            writer.writerows(rows)
+            if rows is not None:
+                writer.writerows(rows)
             if index % 1000 == 0:
                 print(f"Processed {index} / {total_battles} battles")
 

@@ -84,6 +84,7 @@ git push
 | `python data\download_replays.py 30000` | The big run (~39 per minute, so many hours; use a separate terminal). The number = how many **new** replays this run. Ctrl+C or sleep is safe: run the same command again and it prints `RESUMING ... N already saved` and continues further back in time. Never re-downloads a file |
 | `python data\loader.py` | Rebuilds poke-env `Battle` states from re-simulated games (`data\processed\sim\`) and runs sanity checks on `gen9randombattle-2715818458` + 200 random ok battles (no server needed; optional arg = sample size) |
 | `python data\build_rows.py` / `python data\build_rows.py --battle <id>` | Builds training rows (`data\processed\rows.csv.gz`) from all usable re-simulated battles (optional `N` = first N battles), or prints one battle's rows as a terminal table with no file written (`--battle <id>`). No server needed |
+| `python notebooks\eda.py` | Runs exploratory data analysis on `data\processed\rows.csv.gz`, prints summary counts and sanity checks, and saves 4 greyscale PNG charts in `notebooks\figures\`. No server needed |
 
 ---
 
