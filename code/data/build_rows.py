@@ -262,12 +262,56 @@ def process_battle(battle_id, stats):
     return rows
 
 
-def format_table(rows):
+LEFT_ALIGN_COLUMNS = {
+    "battle_id",
+    "observer",
+    "opp_choice",
+    "opp_class",
+}
+
+
+def parse_show_columns(show_argument):
+    """Parse --show into a column list that always starts with turn and observer."""
+    if show_argument is None:
+        return None
+
+    # Always include turn and observer first so every row stays easy to read.
+    selected_columns = ["turn", "observer"]
+    unknown_columns = []
+
+    for raw_name in show_argument.split(","):
+        column_name = raw_name.strip()
+        if not column_name:
+            continue
+        if column_name not in COLUMNS:
+            unknown_columns.append(column_name)
+        elif column_name not in selected_columns:
+            selected_columns.append(column_name)
+
+    if unknown_columns:
+        bad_list = ", ".join(unknown_columns)
+        raise SystemExit(f"Unknown column(s) in --show: {bad_list}")
+
+    return selected_columns
+
+
+def format_table(rows, selected_columns=None):
     """Format battle rows as an aligned text table for --battle inspection."""
+    # Choose either the requested subset of columns or every column by default.
+    if selected_columns is None:
+        display_columns = COLUMNS
+        column_indices = list(range(len(COLUMNS)))
+    else:
+        display_columns = selected_columns
+        column_indices = []
+        for column_name in display_columns:
+            column_indices.append(COLUMNS.index(column_name))
+
     string_rows = []
     for row in rows:
         formatted_row = []
-        for value in row:
+        for column_index in column_indices:
+            value = row[column_index]
             if isinstance(value, float):
                 formatted_row.append(f"{value:.3f}")
             else:
@@ -276,26 +320,23 @@ def format_table(rows):
 
     # Start column widths from header lengths, then widen to fit any cell.
     widths = []
-    for column in COLUMNS:
+    for column in display_columns:
         widths.append(len(column))
     for row in string_rows:
         for index, cell in enumerate(row):
             if len(cell) > widths[index]:
                 widths[index] = len(cell)
 
-    right_align = {1, 3, 4, 7, 8}
-    for index in range(len(META_COLUMNS), len(COLUMNS)):
-        right_align.add(index)
-
     lines = []
-    all_rows = [COLUMNS] + string_rows
+    all_rows = [display_columns] + string_rows
     for row_index, cells in enumerate(all_rows):
         parts = []
         for index, cell in enumerate(cells):
-            if index in right_align:
-                parts.append(cell.rjust(widths[index]))
-            else:
+            column_name = display_columns[index]
+            if column_name in LEFT_ALIGN_COLUMNS:
                 parts.append(cell.ljust(widths[index]))
+            else:
+                parts.append(cell.rjust(widths[index]))
         lines.append(" | ".join(parts))
 
         # Add a separator line right under the header row.
@@ -406,12 +447,25 @@ def main():
         default=None,
         help="Process a single battle ID and print its rows as a table (no file written).",
     )
+    parser.add_argument(
+        "--show",
+        type=str,
+        default=None,
+        help="Comma-separated columns to print with --battle (always includes turn and observer).",
+    )
+    parser.add_argument(
+        "--out",
+        type=str,
+        default=None,
+        help="Optional output .csv.gz path (defaults to data/processed/rows.csv.gz).",
+    )
     args = parser.parse_args()
 
     start_time = time.perf_counter()
 
     # Single-battle mode: print a readable table and summary without saving a file.
     if args.battle is not None:
+        selected_columns = parse_show_columns(args.show)
         battle_id = args.battle.removesuffix(".json.gz")
         sim_path = SIM_DIR / f"{battle_id}.json.gz"
         if not sim_path.exists():
@@ -421,7 +475,7 @@ def main():
         if rows is None:
             print("skipped: team-preview battle (D-036)")
             return
-        print(format_table(rows))
+        print(format_table(rows, selected_columns))
         print_summary(stats, time.perf_counter() - start_time)
         return
 
@@ -432,11 +486,16 @@ def main():
             raise SystemExit("N must be non-negative.")
         battle_ids = battle_ids[: args.n]
 
-    DEFAULT_OUT.parent.mkdir(parents=True, exist_ok=True)
+    if args.out is not None:
+        output_path = Path(args.out)
+    else:
+        output_path = DEFAULT_OUT
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     total_stats = make_empty_stats()
     total_battles = len(battle_ids)
 
-    with gzip.open(DEFAULT_OUT, "wt", encoding="utf-8", newline="") as file:
+    with gzip.open(output_path, "wt", encoding="utf-8", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(COLUMNS)
 
@@ -448,7 +507,7 @@ def main():
                 print(f"Processed {index} / {total_battles} battles")
 
     elapsed = time.perf_counter() - start_time
-    print(f"Wrote {total_stats['total_rows']:,} rows to {DEFAULT_OUT}")
+    print(f"Wrote {total_stats['total_rows']:,} rows to {output_path}")
     print_summary(total_stats, elapsed)
 
 
