@@ -35,6 +35,20 @@ META_COLUMNS = [
     "opp_class",
     "opp_tera",
     "observer_won",
+    "row_weight",
+]
+
+LEFT_ALIGN_COLUMNS = {
+    "battle_id",
+    "observer",
+    "opp_choice",
+    "opp_class",
+}
+
+DROP_REASONS = [
+    "team_preview",
+    "custom_rule",
+    "non_standard_teamsize",
 ]
 
 # "turn" is already in META_COLUMNS, so append the remaining features after it.
@@ -117,10 +131,18 @@ def make_empty_stats():
     for name in FEATURE_NAMES:
         feature_stats[name] = {"min": None, "max": None, "sum": 0.0}
 
+    dropped_by_reason = {}
+    for reason in DROP_REASONS:
+        dropped_by_reason[reason] = []
+
     return {
         "battles": 0,
         "total_rows": 0,
-        "dropped_team_preview_ids": [],
+        "dropped_distinct": 0,
+        "dropped_by_reason": dropped_by_reason,
+        "last_drop_reasons": [],
+        "zero_row_ids": [],
+        "zero_row_reasons": {},
         "empty_forced": 0,
         "empty_missing": 0,
         "class_counts": {},
@@ -143,13 +165,60 @@ def update_feature_stats(feature_stats, battle_features):
         entry["sum"] += value
 
 
-def has_team_preview_decision(players_data):
-    """Return True if either player has any team-preview decision in this battle."""
+def find_drop_reasons(players_data):
+    """Return a list of D-038 drop reasons for this battle (empty if kept)."""
+    has_team_preview = False
+    has_custom_rule = False
+    has_bad_teamsize = False
+
     for side in ("p1", "p2"):
+        # Reason 1: either player made a team-preview "team ..." choice.
         for decision in players_data[side]["decisions"]:
             if decision["choice"].startswith("team"):
-                return True
-    return False
+                has_team_preview = True
+                break
+
+        # Reason 2 and 3: check stream lines for custom rules or teamsize != 6.
+        for line in players_data[side]["stream"]:
+            if "custom rule" in line.lower():
+                has_custom_rule = True
+            if line.startswith("|teamsize|"):
+                parts = line.split("|")
+                if len(parts) >= 4 and parts[3].strip() != "6":
+                    has_bad_teamsize = True
+
+    reasons = []
+    if has_team_preview:
+        reasons.append("team_preview")
+    if has_custom_rule:
+        reasons.append("custom_rule")
+    if has_bad_teamsize:
+        reasons.append("non_standard_teamsize")
+    return reasons
+
+
+def classify_zero_row_battle(players_data):
+    """Explain why a kept battle produced zero training rows."""
+    # Check total decisions across both sides and the highest turn number seen.
+    total_decisions = len(players_data["p1"]["decisions"]) + len(
+        players_data["p2"]["decisions"]
+    )
+    max_turn = 0
+    for line in players_data["p1"]["stream"]:
+        if line.startswith("|turn|"):
+            parts = line.split("|")
+            if len(parts) >= 3:
+                turn_number = int(parts[2])
+                if turn_number > max_turn:
+                    max_turn = turn_number
+
+    if max_turn == 0:
+        return "ended before turn 1 (0 decisions)"
+    if max_turn == 1 and total_decisions == 0:
+        return "ended on turn 1 before any player choice (forfeit/timeout)"
+    if total_decisions == 0:
+        return "no decisions recorded"
+    return "only forced decisions recorded"
 
 
 def count_multi_unforced_turns(players_data):
@@ -188,9 +257,13 @@ def process_battle(battle_id, stats):
     with gzip.open(sim_path, "rb") as file:
         data = orjson.loads(file.read())
 
-    # Skip the entire battle if either player has a team-preview choice (D-036).
-    if has_team_preview_decision(data["players"]):
-        stats["dropped_team_preview_ids"].append(battle_id)
+    # Skip the entire battle if any D-038 filter condition triggers.
+    drop_reasons = find_drop_reasons(data["players"])
+    stats["last_drop_reasons"] = drop_reasons
+    if drop_reasons:
+        stats["dropped_distinct"] += 1
+        for reason in drop_reasons:
+            stats["dropped_by_reason"][reason].append(battle_id)
         return None
 
     stats["battles"] += 1
@@ -254,20 +327,25 @@ def process_battle(battle_id, stats):
                 blank_if_none(opponent_class),
                 opponent_tera,
                 observer_won,
+                0.0,
             ]
             for name in ROW_FEATURE_NAMES:
                 row.append(battle_features[name])
             rows.append(row)
 
+    # Set row_weight = 1 / rows_in_battle so every battle counts equally in training.
+    row_count = len(rows)
+    if row_count > 0:
+        battle_weight = 1.0 / row_count
+        weight_index = META_COLUMNS.index("row_weight")
+        for row in rows:
+            row[weight_index] = battle_weight
+    else:
+        zero_reason = classify_zero_row_battle(data["players"])
+        stats["zero_row_ids"].append(battle_id)
+        add_count(stats["zero_row_reasons"], zero_reason)
+
     return rows
-
-
-LEFT_ALIGN_COLUMNS = {
-    "battle_id",
-    "observer",
-    "opp_choice",
-    "opp_class",
-}
 
 
 def parse_show_columns(show_argument):
@@ -355,7 +433,7 @@ def get_item_count(item):
 
 
 def print_summary(stats, elapsed):
-    """Print dataset counts, class breakdown, feature stats, and runtime."""
+    """Print dataset counts, D-038 drops, zero-row info, class breakdown, and stats."""
     total_rows = stats["total_rows"]
     empty_total = stats["empty_forced"] + stats["empty_missing"]
 
@@ -368,15 +446,31 @@ def print_summary(stats, elapsed):
     else:
         tera_rate = 0.0
 
-    dropped_ids = stats["dropped_team_preview_ids"]
     print("\n=== Summary ===")
     print(f"battles: {stats['battles']:,}")
     print(f"total_rows: {total_rows:,}")
-    print(f"dropped team-preview battles: {len(dropped_ids):,}")
-    if dropped_ids:
-        print(f"dropped team-preview examples: {', '.join(dropped_ids[:3])}")
-    else:
-        print("dropped team-preview examples: none")
+
+    # Report D-038 dropped battle counts (distinct total plus per-reason breakdown).
+    print(f"dropped battles (D-038, distinct): {stats['dropped_distinct']:,}")
+    for reason in DROP_REASONS:
+        reason_ids = stats["dropped_by_reason"][reason]
+        if reason_ids:
+            examples = ", ".join(reason_ids[:2])
+        else:
+            examples = "none"
+        print(f"  {reason}: {len(reason_ids):,} (examples: {examples})")
+
+    # Report kept battles that produced zero rows along with why and 3 examples.
+    zero_row_ids = stats["zero_row_ids"]
+    print(f"kept_battles_with_zero_rows: {len(zero_row_ids):,}")
+    if zero_row_ids:
+        sorted_zero_reasons = sorted(
+            stats["zero_row_reasons"].items(), key=get_item_count, reverse=True
+        )
+        for reason_text, count in sorted_zero_reasons:
+            print(f"  reason: {reason_text} ({count:,})")
+        print(f"  examples: {', '.join(zero_row_ids[:3])}")
+
     print(
         f"empty_labels: {empty_total:,} "
         f"(forced={stats['empty_forced']:,}, missing={stats['empty_missing']:,})"
@@ -420,11 +514,11 @@ def print_summary(stats, elapsed):
         if total_rows and entry["min"] is not None:
             mean_value = entry["sum"] / total_rows
             print(
-                f"  {name:<20} min={entry['min']:<10.3f} "
+                f"  {name:<22} min={entry['min']:<10.3f} "
                 f"mean={mean_value:<10.3f} max={entry['max']:.3f}"
             )
         else:
-            print(f"  {name:<20} min=0.000      mean=0.000      max=0.000")
+            print(f"  {name:<22} min=0.000      mean=0.000      max=0.000")
 
     print(f"run_time: {elapsed:.2f}s")
 
@@ -473,7 +567,8 @@ def main():
         stats = make_empty_stats()
         rows = process_battle(battle_id, stats)
         if rows is None:
-            print("skipped: team-preview battle (D-036)")
+            reason_text = ", ".join(stats["last_drop_reasons"])
+            print(f"skipped: custom battle (D-038) — {reason_text}")
             return
         print(format_table(rows, selected_columns))
         print_summary(stats, time.perf_counter() - start_time)

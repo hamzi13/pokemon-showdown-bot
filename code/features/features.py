@@ -7,8 +7,16 @@ Uses only observer-visible information and falls back to 0 when data is missing.
 
 import math
 
-from poke_env.battle import Move, MoveCategory, PokemonType, SideCondition, Status
-from poke_env.data import to_id_str
+from poke_env.battle import (
+    Effect,
+    Field,
+    Move,
+    MoveCategory,
+    PokemonType,
+    SideCondition,
+    Status,
+)
+from poke_env.data import GenData, to_id_str
 
 STAT_NAMES = ["hp", "atk", "def", "spa", "spd", "spe"]
 
@@ -33,7 +41,24 @@ STANDARD_TYPES = [
     "water",
 ]
 
-# Base features plus the five newly added feature groups in a single shared list.
+SCREEN_CONDITIONS = [
+    SideCondition.REFLECT,
+    SideCondition.LIGHT_SCREEN,
+    SideCondition.AURORA_VEIL,
+]
+
+TRACKED_EFFECTS = [
+    (Effect.SUBSTITUTE, "substitute"),
+    (Effect.TAUNT, "taunt"),
+    (Effect.ENCORE, "encore"),
+    (Effect.LEECH_SEED, "leech_seed"),
+    (Effect.CONFUSION, "confusion"),
+]
+
+# Load the Gen 9 type chart once so move-effectiveness lookups stay fast.
+GEN9_TYPE_CHART = GenData.from_gen(9).type_chart
+
+# Base features plus all added feature groups in a single shared column list.
 FEATURE_NAMES = [
     "turn",
     "my_hp",
@@ -72,7 +97,7 @@ FEATURE_NAMES = [
     "opp_turns_active",
 ]
 
-# Append base stat, speed, and active type column names in a consistent order.
+# Append base stat, speed, active type, field, effect, bench, and move-mult names.
 for stat_name in STAT_NAMES:
     FEATURE_NAMES.append(f"my_base_{stat_name}")
 for stat_name in STAT_NAMES:
@@ -86,6 +111,23 @@ for type_name in STANDARD_TYPES:
     FEATURE_NAMES.append(f"my_type_{type_name}")
 for type_name in STANDARD_TYPES:
     FEATURE_NAMES.append(f"opp_type_{type_name}")
+
+FEATURE_NAMES.append("my_screens")
+FEATURE_NAMES.append("opp_screens")
+FEATURE_NAMES.append("my_tailwind")
+FEATURE_NAMES.append("opp_tailwind")
+FEATURE_NAMES.append("trick_room")
+
+for effect_enum, effect_name in TRACKED_EFFECTS:
+    FEATURE_NAMES.append(f"my_{effect_name}")
+for effect_enum, effect_name in TRACKED_EFFECTS:
+    FEATURE_NAMES.append(f"opp_{effect_name}")
+
+FEATURE_NAMES.append("my_bench_hp_sum")
+FEATURE_NAMES.append("opp_bench_hp_sum")
+FEATURE_NAMES.append("opp_bench_seen_alive")
+FEATURE_NAMES.append("my_best_move_mult")
+FEATURE_NAMES.append("opp_best_seen_mult")
 
 # Cache Gen 9 move categories so repeated lookups across battles stay fast.
 MOVE_CATEGORY_CACHE = {}
@@ -213,6 +255,10 @@ def classify_side_action(turn_events, side_role):
     if not side_role or not turn_events:
         return "none"
 
+    # Track whether this side already fainted in this turn so forced replacement
+    # switches after a knockout are not mistaken for a voluntary switch choice.
+    side_fainted = False
+
     # Scan the turn in order and stop at this side's first action or cant event.
     for event in turn_events:
         if len(event) < 3:
@@ -222,9 +268,14 @@ def classify_side_action(turn_events, side_role):
         if not actor_ident.startswith(side_role):
             continue
 
+        if event_kind == "faint":
+            side_fainted = True
+            continue
         if event_kind == "cant":
             return "none"
         if event_kind == "switch":
+            if side_fainted:
+                continue
             return "switch"
         if event_kind == "move":
             if len(event) < 4:
@@ -354,24 +405,32 @@ def extract_speed_features(my_active, opponent_active):
     }
 
 
-def get_current_type_names(pokemon):
-    """Return lowercase names of a Pokemon's current types, handling Tera."""
+def get_current_types(pokemon):
+    """Return a Pokemon's current PokemonType objects, handling Tera and Stellar."""
     if pokemon is None:
         return []
 
     # When terastallized, use the Tera type unless it is Stellar (keeps base types).
     if pokemon.is_terastallized:
         if pokemon.tera_type is not None and pokemon.tera_type != PokemonType.STELLAR:
-            active_types = [pokemon.tera_type]
+            raw_types = [pokemon.tera_type]
         else:
-            active_types = pokemon.base_types
+            raw_types = pokemon.base_types
     else:
-        active_types = pokemon.types
+        raw_types = pokemon.types
 
-    type_names = []
-    for pokemon_type in active_types:
+    current_types = []
+    for pokemon_type in raw_types:
         if pokemon_type is not None:
-            type_names.append(pokemon_type.name.lower())
+            current_types.append(pokemon_type)
+    return current_types
+
+
+def get_current_type_names(pokemon):
+    """Return lowercase names of a Pokemon's current types, handling Tera."""
+    type_names = []
+    for pokemon_type in get_current_types(pokemon):
+        type_names.append(pokemon_type.name.lower())
     return type_names
 
 
@@ -396,6 +455,152 @@ def extract_active_types(my_active, opponent_active):
             result[f"opp_type_{type_name}"] = 0
 
     return result
+
+
+def extract_field_features(battle):
+    """Return screen counts, tailwind flags, and Trick Room flag."""
+    my_side = battle.side_conditions if battle.side_conditions else {}
+    opponent_side = (
+        battle.opponent_side_conditions if battle.opponent_side_conditions else {}
+    )
+    active_fields = battle.fields if battle.fields else {}
+
+    # Count how many of Reflect, Light Screen, and Aurora Veil are active per side.
+    my_screens = 0
+    for condition in SCREEN_CONDITIONS:
+        if condition in my_side:
+            my_screens += 1
+
+    opp_screens = 0
+    for condition in SCREEN_CONDITIONS:
+        if condition in opponent_side:
+            opp_screens += 1
+
+    # Check Tailwind on each side and Trick Room on the shared field.
+    my_tailwind = 1 if SideCondition.TAILWIND in my_side else 0
+    opp_tailwind = 1 if SideCondition.TAILWIND in opponent_side else 0
+    trick_room = 1 if Field.TRICK_ROOM in active_fields else 0
+
+    return {
+        "my_screens": my_screens,
+        "opp_screens": opp_screens,
+        "my_tailwind": my_tailwind,
+        "opp_tailwind": opp_tailwind,
+        "trick_room": trick_room,
+    }
+
+
+def extract_active_effects(my_active, opponent_active):
+    """Return 0/1 flags for key volatile effects on both active Pokemon."""
+    result = {}
+
+    # Check tracked volatile effects on my active Pokemon.
+    if my_active is not None and my_active.effects:
+        my_effects = my_active.effects
+    else:
+        my_effects = {}
+    for effect_enum, effect_name in TRACKED_EFFECTS:
+        if effect_enum in my_effects:
+            result[f"my_{effect_name}"] = 1
+        else:
+            result[f"my_{effect_name}"] = 0
+
+    # Check tracked volatile effects on the opponent's active Pokemon.
+    if opponent_active is not None and opponent_active.effects:
+        opponent_effects = opponent_active.effects
+    else:
+        opponent_effects = {}
+    for effect_enum, effect_name in TRACKED_EFFECTS:
+        if effect_enum in opponent_effects:
+            result[f"opp_{effect_name}"] = 1
+        else:
+            result[f"opp_{effect_name}"] = 0
+
+    return result
+
+
+def extract_bench_features(battle):
+    """Return bench HP sums and count of seen alive opponent bench Pokemon."""
+    # Sum remaining HP fractions across our own non-active, non-fainted Pokemon.
+    my_bench_hp_sum = 0.0
+    if battle.team:
+        for pokemon in battle.team.values():
+            if pokemon.active or pokemon.fainted:
+                continue
+            if pokemon.current_hp_fraction is not None:
+                my_bench_hp_sum += pokemon.current_hp_fraction
+
+    # Sum HP fractions and count non-active, non-fainted opponent Pokemon we saw.
+    opp_bench_hp_sum = 0.0
+    opp_bench_seen_alive = 0
+    if battle.opponent_team:
+        for pokemon in battle.opponent_team.values():
+            if pokemon.active or pokemon.fainted:
+                continue
+            opp_bench_seen_alive += 1
+            if pokemon.current_hp_fraction is not None:
+                opp_bench_hp_sum += pokemon.current_hp_fraction
+
+    return {
+        "my_bench_hp_sum": my_bench_hp_sum,
+        "opp_bench_hp_sum": opp_bench_hp_sum,
+        "opp_bench_seen_alive": opp_bench_seen_alive,
+    }
+
+
+def best_damaging_move_multiplier(moves, defender):
+    """Return the highest type multiplier of damaging moves vs defender's current types."""
+    if not moves or defender is None:
+        return 0.0
+
+    defender_types = get_current_types(defender)
+    if not defender_types:
+        return 0.0
+
+    best_multiplier = 0.0
+    for move in moves:
+        if move is None or move.category == MoveCategory.STATUS:
+            continue
+        move_type = move.type
+        if move_type is None:
+            continue
+
+        # Multiply the move's type effectiveness across each of the defender's types.
+        multiplier = 1.0
+        for defender_type in defender_types:
+            if defender_type in (PokemonType.THREE_QUESTION_MARKS, PokemonType.STELLAR):
+                continue
+            multiplier *= move_type.damage_multiplier(
+                defender_type, type_chart=GEN9_TYPE_CHART
+            )
+        if multiplier > best_multiplier:
+            best_multiplier = multiplier
+
+    return best_multiplier
+
+
+def extract_move_effectiveness(battle):
+    """Return best damaging move multipliers for my available and opp revealed moves."""
+    my_active = battle.active_pokemon
+    opponent_active = battle.opponent_active_pokemon
+
+    # Check my currently available damaging moves against the opponent's current types.
+    available_moves = battle.available_moves if battle.available_moves else []
+    my_best_move_mult = best_damaging_move_multiplier(available_moves, opponent_active)
+
+    # Check the opponent active Pokemon's revealed damaging moves against my current types.
+    if opponent_active is not None and opponent_active.moves:
+        revealed_opponent_moves = list(opponent_active.moves.values())
+    else:
+        revealed_opponent_moves = []
+    opp_best_seen_mult = best_damaging_move_multiplier(
+        revealed_opponent_moves, my_active
+    )
+
+    return {
+        "my_best_move_mult": my_best_move_mult,
+        "opp_best_seen_mult": opp_best_seen_mult,
+    }
 
 
 def features(battle):
@@ -492,12 +697,17 @@ def features(battle):
         "opp_revealed_moves": opp_revealed_moves,
     }
 
-    # Add previous-turn actions, turns active, base stats, speeds, and current types.
+    # Add previous-turn actions, turns active, base stats, speeds, current types,
+    # field conditions, active effects, bench HP, and move effectiveness.
     events_by_turn = group_events_by_turn(battle)
     result.update(extract_last_actions(battle, events_by_turn))
     result.update(extract_turns_active(battle, events_by_turn))
     result.update(extract_base_stats(my_active, opponent_active))
     result.update(extract_speed_features(my_active, opponent_active))
     result.update(extract_active_types(my_active, opponent_active))
+    result.update(extract_field_features(battle))
+    result.update(extract_active_effects(my_active, opponent_active))
+    result.update(extract_bench_features(battle))
+    result.update(extract_move_effectiveness(battle))
 
     return result
