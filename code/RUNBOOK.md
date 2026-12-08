@@ -87,6 +87,7 @@ git push
 | `python data\build_rows.py --battle <id> --show col1,col2,...` | Prints only the requested columns for one battle (always includes `turn` and `observer`) as a terminal table with no file written. No server needed |
 | `python data\build_rows.py N --out <path>` | Writes the built rows to a custom `.csv.gz` path instead of overwriting `data\processed\rows.csv.gz` (works with or without `N`). No server needed |
 | `python notebooks\eda.py` | Runs exploratory data analysis on `data\processed\rows.csv.gz`, prints summary counts and sanity checks, and saves 4 greyscale PNG charts in `notebooks\figures\`. No server needed |
+| `python models\train_predictor.py` | Trains baseline, logistic regression, and HistGradientBoosting opponent action predictors on `actor_rating >= 1500` rows, evaluates on validation, writes `models\results_6a.txt`, and saves models to `models\saved\`. No server needed |
 
 ---
 

@@ -1,0 +1,121 @@
+=== Step 1: Data Filter ===
+Total rows loaded            : 1,599,036
+Rows with actor_rating >= 1500: 755,183
+
+=== Step 2: Battle-Level Split (seed=42) ===
+Train      :   529,672 rows | 10,805 battles
+Validation :   111,106 rows |  2,316 battles
+Test       :   114,405 rows |  2,316 battles (held out)
+Battle IDs in more than one split: 0
+
+=== Step 3: Features and Labels ===
+Number of input columns: 106
+Class order            : attack, status, switch
+
+--- Model: majority ---
+Log loss : 13.742644
+Accuracy : 0.602110
+Macro F1 : 0.250549
+Recall per class:
+  attack  : 1.000000
+  status  : 0.000000
+  switch  : 0.000000
+Mean predicted probability vs true validation share:
+  class     mean_pred_prob  true_val_share
+  attack          1.000000        0.602110
+  status          0.000000        0.232805
+  switch          0.000000        0.165086
+Confusion matrix (rows = true, cols = predicted):
+  true \ pred       attack      status      switch
+  attack            66,898           0           0
+  status            25,866           0           0
+  switch            18,342           0           0
+
+--- Model: class_prior ---
+Log loss : 0.942170
+Accuracy : 0.602110
+Macro F1 : 0.250549
+Recall per class:
+  attack  : 1.000000
+  status  : 0.000000
+  switch  : 0.000000
+Mean predicted probability vs true validation share:
+  class     mean_pred_prob  true_val_share
+  attack          0.600810        0.602110
+  status          0.231940        0.232805
+  switch          0.167251        0.165086
+Confusion matrix (rows = true, cols = predicted):
+  true \ pred       attack      status      switch
+  attack            66,898           0           0
+  status            25,866           0           0
+  switch            18,342           0           0
+
+--- Model: logistic_regression ---
+Log loss : 0.810975
+Accuracy : 0.633584
+Macro F1 : 0.463586
+Recall per class:
+  attack  : 0.907606
+  status  : 0.187505
+  switch  : 0.263221
+Mean predicted probability vs true validation share:
+  class     mean_pred_prob  true_val_share
+  attack          0.609693        0.602110
+  status          0.228294        0.232805
+  switch          0.162013        0.165086
+Confusion matrix (rows = true, cols = predicted):
+  true \ pred       attack      status      switch
+  attack            60,717       3,479       2,702
+  status            19,814       4,850       1,202
+  switch            12,271       1,243       4,828
+
+--- Model: hist_gradient_boosting ---
+Log loss : 0.718911
+Accuracy : 0.680431
+Macro F1 : 0.563655
+Recall per class:
+  attack  : 0.891432
+  status  : 0.355718
+  switch  : 0.368771
+Mean predicted probability vs true validation share:
+  class     mean_pred_prob  true_val_share
+  attack          0.609577        0.602110
+  status          0.228532        0.232805
+  switch          0.161891        0.165086
+Confusion matrix (rows = true, cols = predicted):
+  true \ pred       attack      status      switch
+  attack            59,635       4,335       2,928
+  status            14,937       9,201       1,728
+  switch             9,993       1,585       6,764
+
+=== Logistic Regression: Switch Class Coefficients (Standardized) ===
+Top 10 positive (push toward switch):
+   1. opp_alive                 +0.369614
+   2. opp_base_spe              +0.285529
+   3. opp_last_attack           +0.259849
+   4. turn                      +0.168963
+   5. off_mult                  +0.163886
+   6. my_hp                     +0.140895
+   7. opp_last_status           +0.138588
+   8. my_best_move_mult         +0.119214
+   9. opp_taunt                 +0.118741
+  10. opp_encore                +0.105729
+Top 10 negative (push away from switch):
+   1. opp_boosts                -0.572287
+   2. opp_speed_est             -0.279905
+   3. my_turns_active           -0.271130
+   4. my_last_attack            -0.213119
+   5. def_mult                  -0.183314
+   6. opp_substitute            -0.144576
+   7. my_last_status            -0.132254
+   8. opp_turns_active          -0.120950
+   9. opp_rocks                 -0.078193
+  10. opp_web                   -0.061669
+
+=== Validation Summary Table ===
+model                        log_loss    accuracy    macro_f1
+-------------------------------------------------------------
+majority                    13.742644    0.602110    0.250549
+class_prior                  0.942170    0.602110    0.250549
+logistic_regression          0.810975    0.633584    0.463586
+hist_gradient_boosting       0.718911    0.680431    0.563655

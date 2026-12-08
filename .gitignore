@@ -8,6 +8,7 @@ __pycache__/
 # ---- Big / generated data (share via Google Drive, not git) ----
 code/data/raw/
 code/data/processed/
+code/models/saved/
 *.parquet
 *.joblib
 *.pkl
