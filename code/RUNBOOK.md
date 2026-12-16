@@ -90,6 +90,7 @@ git push
 | `python models\train_predictor.py` | Trains baseline, logistic regression, and HistGradientBoosting opponent action predictors on `actor_rating >= 1500` rows, evaluates on validation, writes `models\results_6a.txt`, and saves models to `models\saved\`. No server needed |
 | `python models\calibrate_predictor.py` | Checks validation probability calibration of `models\saved\hist_gradient_boosting.joblib`, saves `models\figures\reliability_6b.png`, tests isotonic calibration on validation half A vs half B, writes `models\results_6b.txt`, and saves the chosen final model to `models\saved\opponent_predictor.joblib`. No server needed |
 | `python models\predictor.py` | Runs a self-test on 20 validation battles (`observer="p1"`) verifying `predict_opponent(battle)` matches `models\saved\opponent_predictor.joblib` predictions on `data\processed\rows.csv.gz` and prints 3 example outputs. No server needed |
+| `python sim\check_opponent_stats.py` | Checks `sim\opponent_stats.py` estimates against p2's true stats on 300 random ok battles (seed 42), smoke-tests poke-env's `calculate_damage` on the first 50 battles, prints the report, and writes `sim\results_4a.txt`. No server needed |
 
 ---
 

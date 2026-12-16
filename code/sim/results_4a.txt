@@ -1,0 +1,54 @@
+=== PART A: Opponent Stat Estimation Check (300 battles, seed 42) ===
+Pokemon compared: 1501
+Pokemon unmatched (species not on other side): 5
+
+Per-stat accuracy:
+Stat      Exact %   Mean Abs Diff   Max Diff
+hp         96.07%            0.04          2
+atk        68.02%           13.87         84
+def        99.80%            0.07         64
+spa        99.80%            0.15         84
+spd        99.80%            0.15         84
+spe        99.67%            0.21         95
+
+Top 10 biggest mismatches:
+   1. minioryellow (L79) spe: est=140 true=235 (diff=95) | true moves: [acrobatics, earthquake, powergem, shellsmash]
+   2. meloetta (L82) spd: est=173 true=257 (diff=84) | true moves: [closecombat, knockoff, relicsong, tripleaxel]
+   3. meloetta (L82) spd: est=257 true=173 (diff=84) | true moves: [closecombat, knockoff, relicsong, tripleaxel]
+   4. meloetta (L82) spa: est=173 true=257 (diff=84) | true moves: [closecombat, knockoff, relicsong, tripleaxel]
+   5. meloetta (L82) spa: est=257 true=173 (diff=84) | true moves: [closecombat, knockoff, relicsong, tripleaxel]
+   6. meloetta (L82) atk: est=257 true=173 (diff=84) | true moves: [closecombat, knockoff, relicsong, tripleaxel]
+   7. meloetta (L82) atk: est=173 true=257 (diff=84) | true moves: [closecombat, knockoff, relicsong, tripleaxel]
+   8. minioryellow (L79) spd: est=204 true=140 (diff=64) | true moves: [acrobatics, earthquake, powergem, shellsmash]
+   9. minioryellow (L79) spa: est=140 true=204 (diff=64) | true moves: [acrobatics, earthquake, powergem, shellsmash]
+  10. minioryellow (L79) def: est=204 true=140 (diff=64) | true moves: [acrobatics, earthquake, powergem, shellsmash]
+
+3 sample Pokemon in full:
+  Sample 1: azumarill (L82)
+    base:      hp=100, atk=50, def=80, spa=60, spd=80, spe=50
+    estimated: hp=298, atk=129, def=178, spa=146, spd=178, spe=129
+    true:      hp=298, atk=129, def=178, spa=146, spd=178, spe=129
+  Sample 2: flamigo (L82)
+    base:      hp=82, atk=115, def=74, spa=75, spd=64, spe=90
+    estimated: hp=269, atk=236, def=169, spa=170, spd=152, spe=195
+    true:      hp=269, atk=236, def=169, spa=170, spd=152, spe=195
+  Sample 3: eiscue (L88)
+    base:      hp=75, atk=80, def=110, spa=65, spd=90, spe=50
+    estimated: hp=275, atk=191, def=244, spa=165, spd=209, spe=138
+    true:      hp=274, atk=191, def=244, spa=165, spd=209, spe=138
+
+=== PART B: Damage Calculator Smoke Test (first 50 battles, p1 view) ===
+Total calculate_damage calls: 3519
+Calls OK:                     3518
+Errors by type:
+  KeyError: 1
+    - gen9randombattle-2712869826 turn 8 slaking recharge -> polteageistantique: 'priority'
+
+5 example damage calculations:
+  turn 1: Slither Wing closecombat -> Azumarill: 78 to 92 HP = 26% to 31% of estimated max HP (type multiplier 0.5)
+  turn 1: Bastiodon bodypress -> Flamigo: 52 to 62 HP = 19% to 23% of estimated max HP (type multiplier 0.5)
+  turn 1: Kilowattrel thunderbolt -> Dragonite: 94 to 112 HP = 37% to 44% of estimated max HP (type multiplier 1.0)
+  turn 1: Lucario extremespeed -> Darkrai: 81 to 95 HP = 35% to 41% of estimated max HP (type multiplier 1.0)
+  turn 1: Espathra storedpower -> Sawsbuck: 22 to 27 HP = 8% to 10% of estimated max HP (type multiplier 1.0)
+
+Total run time: 2.55 seconds
