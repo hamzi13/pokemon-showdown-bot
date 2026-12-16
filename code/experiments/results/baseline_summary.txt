@@ -1,0 +1,21 @@
+=== Baseline Round-Robin Summary ===
+Format: gen9randombattle | Battles per pair: 200 | Max concurrent: 1
+
+Pairwise Matchup Summary:
+| Matchup                                      | Battles   | Bot 1 Wins   | Bot 2 Wins   | Ties   | Bot 1 Win %   | Avg Turns   | Avg Time (s)   | Total (s)   |
+|----------------------------------------------|-----------|--------------|--------------|--------|---------------|-------------|----------------|-------------|
+| MaxBasePowerPlayer vs RandomPlayer           | 200       | 181          | 19           | 0      | 90.5%         | 28.4        | 0.165          | 35.3        |
+| SimpleHeuristicsPlayer vs RandomPlayer       | 200       | 199          | 1            | 0      | 99.5%         | 22.1        | 0.111          | 24.2        |
+| SimpleHeuristicsPlayer vs MaxBasePowerPlayer | 200       | 180          | 20           | 0      | 90.0%         | 18.0        | 0.098          | 21.8        |
+
+3x3 Win-Rate Matrix (Row Bot win % against Column Bot):
+| Row \ Col              | RandomPlayer   | MaxBasePowerPlayer   | SimpleHeuristicsPlayer   |
+|------------------------|----------------|----------------------|--------------------------|
+| RandomPlayer           | ---            | 9.5%                 | 0.5%                     |
+| MaxBasePowerPlayer     | 90.5%          | ---                  | 10.0%                    |
+| SimpleHeuristicsPlayer | 99.5%          | 90.0%                | ---                      |
+
+Overall battles finished : 600
+Overall avg turns        : 22.8
+Overall avg battle time  : 0.125 s
+Total wall-clock time    : 81.3 s
